@@ -898,7 +898,7 @@ const songs = [
     {
         title: 'きらめきアテンション',
         youtubeUrl: 'https://www.youtube.com/embed/vN_W39PsWfQ',
-        instrumentalUrl: '',
+        instrumentalUrl: 'https://www.youtube.com/embed/yDdBLibX0CY/edit',
         basedOn: '',
         vocals: [true, true, true, true],
         comment: '',
@@ -907,5 +907,18 @@ const songs = [
         timeSignature: '',
         key: '',
         releaseDate: '2026-08-29',
+    },
+    {
+        title: 'ひねもすモビール',
+        youtubeUrl: 'https://www.youtube.com/embed/y0SDO0hHbKE',
+        instrumentalUrl: 'https://www.youtube.com/embed/DL3ozJEVmeY',
+        basedOn: '',
+        vocals: [true, false, true, false],
+        comment: '',
+        lyrics: '幾億年旅をした\n星たちの光届く\n\n果てなき　宇宙へ　繋がってる　いつでも\n\n\n冷たい空気が　世界を満たして\n昨日うまく　できなかった期待を　手に取る\n\n真っ白な雲は　いつ見ても違う\nこの青にも　名前つけよう\n今だけの景色\n\n恥ずかしがった影法師\nかすかにあった風通し\n\n手は届かぬけど　ずっとそこにある\n\nくるりまわり　空の色\nゆらりゆらぎ　風の音\n\n黄昏　憧れ　夜空という花開く\n\n幾億年旅をした\n星たちの光届く\n\n果てなき　宇宙へ　繋がってる　いつでも\n\n\n今日も太陽が　早起きをしてる\n言い残した　一言は待っている　みたいで\n\n真っ青な海は　空がくれたもの\n名前のない　気持ち探そう\n小さな幸せ\n\n雨露を見つめた昼の雨\n雲より上はいつも晴れ\n\n顔上げればほら　勇気がもらえる\n\nくるりまわり　空の色\nゆらりゆらぎ　風の音\n\n黄昏　憧れ　夜空という花開く\n\n幾億年旅をした\n星たちの光届く\n\n果てなき　宇宙へ　繋がってる　いつでも',
+        bpm: '',
+        timeSignature: '',
+        key: '',
+        releaseDate: '2026-11-27',
     },
 ];
