@@ -1,0 +1,150 @@
+<!doctype html>
+<html lang="ja">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#f7f7fc">
+  <meta name="description" content="Scratch の .sb3 と LLM に渡せるテキストを、ブラウザー内で相互変換。">
+  <title>Scratch Script Studio</title>
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%237046df'/%3E%3Cpath d='M8 10h12m-12 6h16m-16 6h9' stroke='white' stroke-width='3' stroke-linecap='round'/%3E%3C/svg%3E">
+  <link rel="stylesheet" href="./studio.css">
+  <script type="module" src="./app.js"></script>
+</head>
+<body class="min-h-screen">
+  <header class="site-header">
+    <div class="frame header-inner flex items-center justify-between gap-4">
+      <a class="wordmark flex items-center gap-3" href="./">
+        <span class="mark" aria-hidden="true"><i></i><i></i><i></i></span>
+        <span>Scratch Script <span class="wordmark-studio">Studio</span></span>
+      </a>
+      <button id="open-docs" class="button button-quiet" type="button">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 6c-3-2-6-2-9-1v14c3-1 6-1 9 1 3-2 6-2 9-1V5c-3-1-6-1-9 1Zm0 0v14"/></svg>
+        <span>言語ガイド</span>
+      </button>
+    </div>
+  </header>
+
+  <main class="frame">
+    <section class="intro">
+      <div class="intro-inner">
+        <h1>Scratch を、<br class="mobile-break">テキストで編集。</h1>
+        <p>作品を LLM に渡せるコードに変換。書き換えたコードは Scratch に戻せます。</p>
+      </div>
+      <div class="intro-pictogram" aria-hidden="true">
+        <span class="motif-brackets">{ }</span><span class="motif-link"></span>
+        <span class="motif-blocks"><i></i><i></i><i></i></span>
+      </div>
+    </section>
+
+    <section id="drop-zone" class="project-bar flex items-center gap-3" aria-label="プロジェクトの読み込みと保存">
+      <button id="open-file" class="button button-outline" type="button">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 16V4m-4 4 4-4 4 4M4 15v4a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1v-4"/></svg>
+        ファイルを開く
+      </button>
+      <input id="file-input" type="file" accept=".sb3,.scratchscript,.txt" hidden>
+      <div class="project-info">
+        <strong id="project-name">サンプルスクリプト</strong>
+        <span id="file-hint">.sb3 / .scratchscript をここにドロップ</span>
+      </div>
+      <div class="project-actions flex flex-wrap items-center gap-2">
+        <button id="new-project" class="button button-quiet" type="button">新規</button>
+        <button id="export-sb3" class="button button-primary" type="button">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v12m-4-4 4 4 4-4M4 16v3a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1v-3"/></svg>
+          .sb3 を保存
+        </button>
+      </div>
+    </section>
+
+    <div id="notice" class="notice" role="status" hidden></div>
+
+    <div class="workspace grid">
+      <section class="panel editor-panel" aria-labelledby="editor-heading">
+        <div class="panel-header flex items-center justify-between gap-3">
+          <h2 id="editor-heading" class="flex items-center gap-2">
+            <span class="panel-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m8 6-6 6 6 6m8-12 6 6-6 6m-3-14-2 16"/></svg></span>
+            スクリプト
+          </h2>
+          <div class="editor-actions flex items-center gap-1">
+            <button id="copy-script" class="button button-small" type="button" title="コードをコピー" aria-label="コードをコピー">
+              <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="8" y="8" width="12" height="12" rx="2"/><path d="M16 8V6a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v8a2 2 0 0 0 2 2h2"/></svg>
+              <span>コピー</span>
+            </button>
+            <button id="export-script" class="button button-small" type="button" title="コードをテキストとして保存" aria-label="コードをテキストとして保存">
+              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v12m-4-4 4 4 4-4M4 16v3a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1v-3"/></svg>
+              <span>テキスト保存</span>
+            </button>
+          </div>
+        </div>
+        <div class="editor" id="editor">
+          <div id="line-numbers" class="line-numbers" aria-hidden="true"></div>
+          <div class="editor-content">
+            <div id="highlight-scroll" class="highlight-scroll" aria-hidden="true"><pre id="source-highlight"></pre></div>
+            <textarea id="source" aria-label="Scratch Script コード" aria-describedby="editor-status" wrap="off" spellcheck="false" autocapitalize="off" autocomplete="off" autocorrect="off" placeholder="ここに Scratch Script を書きます"></textarea>
+          </div>
+        </div>
+        <div class="panel-footer flex items-center justify-between gap-3">
+          <div id="editor-status" class="editor-status" aria-live="polite"><i></i><span>準備中</span></div>
+          <span id="cursor" class="cursor">1 行 1 列</span>
+        </div>
+      </section>
+
+      <section class="panel preview-panel" aria-labelledby="preview-heading">
+        <div class="panel-header flex items-center justify-between gap-3">
+          <h2 id="preview-heading" class="flex items-center gap-2">
+            <span class="panel-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m12 3 9 5-9 5-9-5 9-5Zm-9 9 9 5 9-5m-18 4 9 5 9-5"/></svg></span>
+            ブロックプレビュー
+          </h2>
+          <label class="target-control">
+            <span class="sr-only">プレビューするスプライト</span><select id="preview-target"></select>
+          </label>
+        </div>
+        <div id="preview" class="preview" aria-label="生成された Scratch ブロック"></div>
+        <div class="panel-footer preview-footer flex items-center justify-between gap-2">
+          <span id="preview-count">0 スクリプト</span>
+          <div class="zoom-controls" role="group" aria-label="プレビューの倍率">
+            <div class="zoom-stepper">
+              <button id="zoom-out" class="zoom-button" type="button" aria-label="縮小" title="縮小" aria-controls="preview">
+                <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 12h12"/></svg>
+              </button>
+              <button id="zoom-reset" class="zoom-button zoom-level" type="button" title="既定の倍率に戻す" aria-controls="preview">75%</button>
+              <button id="zoom-in" class="zoom-button" type="button" aria-label="拡大" title="拡大" aria-controls="preview">
+                <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 12h12m-6-6v12"/></svg>
+              </button>
+            </div>
+            <button id="zoom-fit" class="zoom-button zoom-fit" type="button" aria-pressed="false" aria-controls="preview">
+              幅に合わせる
+            </button>
+          </div>
+        </div>
+      </section>
+    </div>
+
+    <footer class="site-footer flex items-center justify-between gap-3">
+      <span><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="10" width="14" height="11" rx="2"/><path d="M8 10V7a4 4 0 0 1 8 0v3m-4 4v3"/></svg>ファイルはこのブラウザー内で処理されます。</span>
+      <button id="example-project" class="text-button" type="button">サンプルを開く</button>
+    </footer>
+  </main>
+
+  <dialog id="docs" aria-labelledby="docs-heading">
+    <div class="dialog-header flex items-center justify-between gap-3">
+      <h2 id="docs-heading">Scratch Script 言語ガイド</h2>
+      <div class="flex items-center gap-2">
+        <a href="./language-guide.md" class="button button-outline" download>ガイドを保存</a>
+        <form method="dialog"><button class="button button-small" aria-label="ガイドを閉じる">閉じる</button></form>
+      </div>
+    </div>
+    <article id="docs-content" class="docs-content"></article>
+  </dialog>
+
+  <dialog id="replace-dialog" aria-labelledby="replace-heading">
+    <form method="dialog" class="replace-content">
+      <h2 id="replace-heading">編集中のコードを置き換えますか？</h2>
+      <p>必要に応じて、先にテキストまたは .sb3 を保存してください。</p>
+      <div class="flex justify-end gap-2">
+        <button class="button button-outline" value="cancel" autofocus>キャンセル</button>
+        <button class="button button-primary" value="replace">置き換える</button>
+      </div>
+    </form>
+  </dialog>
+</body>
+</html>
