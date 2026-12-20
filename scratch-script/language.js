@@ -1,6 +1,7 @@
 import catalog from './catalog.js';
 import {defaultProject, defaultState} from './starter.js';
 import {parse, SourceError, isCall} from './syntax.js';
+import {aliases, signature} from './ss2.js';
 
 const own = (object, key) => Object.hasOwn(object ?? {}, key);
 const entry = opcode => own(catalog, opcode) ? catalog[opcode] : {};
@@ -69,6 +70,11 @@ export function compile(source) {
         (code === 11 ? value : value?.[0]) === name);
       const local = matching(code === 11 ? stage : target);
       const matches = local.length || target === stage || code === 11 ? local : matching(stage);
+      if (!matches.length && parsed.version === 2) {
+        const hint = code === 11 ? 'stage 内に settings {"broadcasts":{"m":' + quote(name) + '}}' :
+          (code === 12 ? 'vars {' + quote(name) + ':0}' : 'lists {' + quote(name) + ':[]}');
+        errors(node, '「' + name + '」が未定義です。名前の綴りを確認するか、script の外に ' + hint + ' を宣言してください');
+      }
       if (matches.length !== 1) errors(node, '「' + name + '」を一意に特定できません。state または ID を確認してください');
       return [code, name, matches[0][0]];
     }
@@ -91,6 +97,43 @@ export function compile(source) {
       return emit(value, parent, shadow, false, {});
     }
     function encodeInput(value, slot, parent, node, key) {
+      const alias = aliases.get(node.name);
+      const label = parsed.version === 2 && alias ? alias : node.name;
+      const keys = Object.keys(entry(node.name).slots ?? {});
+      const invalid = () => {
+        if (node.name === 'procedures_call') {
+          const proc = node.meta?.mutation;
+          errors(node, '呼び出し「' + (proc?.proccode ?? '') + '」の引数「' + key +
+            '」を確認してください。定義の argumentids ' + (proc?.argumentids ?? '[]') +
+            ' に合わせ、値は shadow(literal(10,"1"))、式は withShadow(var("値"),literal(10,"")) と書きます');
+        }
+        const hint = parsed.version === 2 && alias ? signature(alias) : node.name + '(' + keys.map(k => k + '=…').join(', ') + ')';
+        errors(node, label + ' に未知の引数「' + key + '」があります。書式 ' + hint);
+      };
+      let booleanSlot = slot?.kind === 'boolean';
+      if (node.name === 'procedures_call' && node.meta?.mutation?.argumentids) {
+        const mutation = node.meta.mutation;
+        let ids;
+        try { ids = JSON.parse(mutation.argumentids); } catch { invalid(); }
+        if (!Array.isArray(ids) || !ids.includes(key)) invalid();
+        const index = ids.indexOf(key);
+        booleanSlot = mutation.proccode?.match(/%[snb]/g)?.[index] === '%b';
+      }
+      if (booleanSlot) {
+        let active = value;
+        if (isCall(value) && ['connected','shadow','withShadow','input'].includes(value.name))
+          active = value.args[value.name === 'input' ? 1 : 0];
+        if (active !== null && active?.name !== 'ref' && entry(active?.name).shape !== 'boolean') {
+          const variable = quote(active?.name === 'var' ? active.args[0] : 'flag');
+          const read = active?.name === 'var' && /^[\p{L}_][\p{L}\p{M}\p{N}_]*$/u.test(active.args[0]) ?
+            '$' + active.args[0] : 'var(' + variable + ')';
+          const example = parsed.version === 2 ? read + ' == "true"' :
+            'operator_equals(OPERAND1=var(' + variable + '), OPERAND2="true")';
+          const location = parsed.version === 2 ? (node.name === 'procedures_call' ? 'call("' + node.meta.mutation.proccode + '") の %b' : label) : label + ' の ' + key;
+          errors(isCall(active) ? active : node, location + ' には六角形の真偽ブロックが必要です。文字列なら ' +
+            example + '、0/1 なら比較する値を 1 にしてください');
+        }
+      }
       if (isCall(value)) {
         const args = value.args;
         switch (value.name) {
@@ -115,13 +158,13 @@ export function compile(source) {
           case 'literal': return [1, literal(value)];
           case 'broadcast': return [1, symbolDescriptor(value, 11)];
         }
-        if (!slot) errors(node, '入力「' + key + '」には connected(…) などで接続を指定してください');
+        if (!slot) invalid();
         const active = descriptor(value, parent, false, node);
         if (slot.kind === 'literal') return [3, active, slot.fallback];
         if (slot.kind === 'menu') return [3, active, menuBlock(slot, slot.sample, parent)];
         return [2, active];
       }
-      if (!slot) errors(node, '未知の引数「' + key + '」。field(…) または input(…) で指定できます');
+      if (!slot) invalid();
       if (value === null) return [2, null];
       if (slot.kind === 'menu') return [1, menuBlock(slot, value, parent)];
       if (slot.kind === 'boolean') errors(node, key + ' には真偽ブロックを指定してください');
@@ -140,6 +183,13 @@ export function compile(source) {
       let head = null;
       let previous = parent;
       for (const node of nodes) {
+        if (parsed.version === 2 && !node.id) {
+          const shape = entry(node.name).shape;
+          if ((shape === 'hat' || node.name === 'procedures_definition') && previous !== null)
+            errors(node, 'イベントや def は新しい script { … } の先頭に置いてください');
+          if (['reporter','boolean'].includes(shape) && (parent !== null || nodes.length !== 1))
+            errors(node, '値を返すブロックは命令の引数か単独の script に置いてください');
+        }
         const id = emit(node, previous, false, previous === null, head === null ? xy : {});
         if (head !== null) {
           if (Array.isArray(target.blocks[previous])) errors(node, '変数やリストのレポーターは単独の script に置いてください');
@@ -204,7 +254,7 @@ export function compile(source) {
   }
   targets.forEach((target, index) => compileTarget(target, parsed.targets[index]));
   if (usedExtensions.size) definition.extensions = [...new Set([...(definition.extensions ?? []), ...usedExtensions])];
-  return {project: {...definition, targets}, view};
+  return {project: {...definition, targets}, view, version:parsed.version};
 }
 
 export function decompile(project) {

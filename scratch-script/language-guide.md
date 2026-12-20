@@ -323,7 +323,7 @@ Scratch の保存形式には、定義に接続された影ブロックと通常
 - `operator_gt(OPERAND1="", OPERAND2="50")`。〈OPERAND1〉 > 〈OPERAND2〉
 - `operator_join(STRING1="りんご ", STRING2="バナナ")`。〈STRING1〉 と 〈STRING2〉
 - `operator_length(STRING="りんご")`。〈STRING〉 の長さ
-- `operator_letter_of(STRING="りんご", LETTER=1)`。〈LETTER〉 の 〈STRING〉 番目の文字
+- `operator_letter_of(STRING="りんご", LETTER=1)`。〈STRING〉 の 〈LETTER〉 番目の文字
 - `operator_lt(OPERAND1="", OPERAND2="50")`。〈OPERAND1〉 < 〈OPERAND2〉
 - `operator_mathop(OPERATOR="abs", NUM=0)`。〈NUM〉 の 〈OPERATOR〉。`OPERATOR` の選択値 `"abs"`、`"floor"`、`"ceiling"`、`"sqrt"`、`"sin"`、`"cos"`、`"tan"`、`"asin"`、`"acos"`、`"atan"`、`"ln"`、`"log"`、`"e ^"`、`"10 ^"`
 - `operator_mod(NUM1=0, NUM2=0)`。〈NUM1〉 を 〈NUM2〉 で割った余り

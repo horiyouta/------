@@ -1,4 +1,6 @@
 import {compile, decompile} from './language.js';
+import {toSS2} from './compact.js';
+import {arrangeScripts} from './layout.js';
 import {drawScript} from './preview.js';
 import {example, starterAssets} from './starter.js';
 import {readSb3, writeSb3} from './zip.js';
@@ -10,6 +12,8 @@ const highlight = get('source-highlight');
 const guide = get('docs');
 const targetSelect = get('preview-target');
 const preview = get('preview');
+const format = get('format');
+const arrange = get('arrange');
 const status = get('editor-status');
 const dropZone = get('drop-zone');
 const fileInput = get('file-input');
@@ -32,6 +36,15 @@ let manualZoom = defaultZoom;
 let zoom = defaultZoom;
 let fitWidth = false;
 let widestScript = 0;
+let errorIndex;
+let previousFormat;
+let currentVersion = 2;
+
+function displayFormat(version) {
+  currentVersion = version;
+  format.value = String(version);
+  get('save-label').textContent = (version === 2 ? '.ss2' : '.scratchscript') + ' を保存';
+}
 
 function notify(message, error = false) {
   const notice = get('notice');
@@ -54,10 +67,22 @@ function element(tag, className, text) {
   return out;
 }
 
+let codeLines = [];
+let visibleRange;
 function syncScroll() {
-  get('highlight-scroll').scrollTop = source.scrollTop;
-  get('highlight-scroll').scrollLeft = source.scrollLeft;
-  get('line-numbers').scrollTop = source.scrollTop;
+  const row = parseFloat(getComputedStyle(source).lineHeight);
+  const first = Math.max(0, Math.floor(source.scrollTop / row) - 5);
+  const last = Math.min(codeLines.length, first + Math.ceil(source.clientHeight / row) + 11);
+  const range = first + '-' + last;
+  if (range !== visibleRange) {
+    // Tokens never cross a line. Keep the DOM small even for long projects.
+    paintLines(codeLines.slice(first,last).join('\n'));
+    visibleRange = range;
+  }
+  highlight.style.transform = 'translate(' + -source.scrollLeft + 'px,' + (first * row - source.scrollTop) + 'px)';
+  const numbers = get('line-numbers');
+  numbers.style.height = source.clientHeight + 'px';
+  numbers.scrollTop = source.scrollTop;
 }
 
 function updateCursor() {
@@ -66,10 +91,9 @@ function updateCursor() {
   get('cursor').textContent = line + ' 行 ' + (before.length - before.lastIndexOf('\n')) + ' 列';
 }
 
-function highlightCode() {
-  const text = source.value;
+function paintLines(text) {
   const fragment = document.createDocumentFragment();
-  const tokens = /#[^\n]*|\/\/[^\n]*|"(?:[^"\\\n]|\\.)*"?|[A-Za-z_]\w*|-?\d+(?:\.\d+)?|[@=(){}\[\],:;]/g;
+  const tokens = /#[^\n]*|\/\/[^\n]*|"(?:[^"\\\n]|\\.)*"?|\$[\p{L}_][\p{L}\p{M}\p{N}_]*|[A-Za-z_]\w*|-?\d+(?:\.\d+)?|[@=(){}\[\],:;*+\/!%<>|&-]/gu;
   let end = 0;
   for (const match of text.matchAll(tokens)) {
     const [raw] = match;
@@ -78,14 +102,22 @@ function highlightCode() {
     if (/^#|^\/\//.test(raw)) color = 'comment';
     else if (raw[0] === '"') color = 'string';
     else if (/^-?\d/.test(raw)) color = 'number';
-    else if (/^(scratch|project|stage|sprite|state|settings|script|at|meta|else|orphan|null|false|true)$/.test(raw)) color = 'keyword';
+    else if (raw.startsWith('$')) color = 'variable';
+    else if (/^(ss2|scratch|project|stage|sprite|state|settings|vars|lists|script|at|meta|else|orphan|null|false|true|if|repeat|until|forever|def|call)$/.test(raw)) color = 'keyword';
     else if (/^[A-Za-z_]/.test(raw)) color = text[match.index + raw.length] === '(' ? 'call' : 'name';
     fragment.append(element('span', 'token-' + color, raw));
     end = match.index + raw.length;
   }
   fragment.append(text.slice(end) + '\n');
   highlight.replaceChildren(fragment);
-  get('line-numbers').textContent = Array.from({length: text.split('\n').length}, (_, index) => index + 1).join('\n') + '\n';
+}
+
+function highlightCode() {
+  const text = source.value;
+  codeLines = text.split('\n');
+  visibleRange = undefined;
+  get('char-count').textContent = [...text].length.toLocaleString('ja-JP') + ' 文字';
+  get('line-numbers').textContent = Array.from({length: codeLines.length}, (_, index) => index + 1).join('\n') + '\n';
   updateCursor();
   syncScroll();
 }
@@ -96,7 +128,8 @@ function jumpTo(position) {
   const line = source.value.slice(0, position).split('\n').length;
   const lineHeight = parseFloat(getComputedStyle(source).lineHeight);
   source.scrollTop = Math.max(0, (line - 3) * lineHeight);
-  source.scrollLeft = 0;
+  const column = position - source.value.lastIndexOf('\n', position - 1) - 1;
+  source.scrollLeft = Math.max(0, column * 8.4 - source.clientWidth * 0.55);
   syncScroll();
   updateCursor();
 }
@@ -123,12 +156,31 @@ function setManualZoom(percent) {
   updateZoom();
 }
 
+// Fingerprint just the visible block tree so an edit leaves other SVGs intact.
+function scriptKey({blocks, comments}, root) {
+  const ids = new Set([root]);
+  const parts = [];
+  for (const id of ids) {
+    const block = blocks[id];
+    if (!block) continue;
+    parts.push(block, comments?.[block.comment]);
+    if (block.next) ids.add(block.next);
+    for (const [,child] of Object.values(block.inputs ?? {})) {
+      if (typeof child === 'string') ids.add(child);
+    }
+  }
+  return JSON.stringify(parts);
+}
+
+let rendered = new Map();
 function updatePreview() {
   if (!latest) return;
   const index = Number(targetSelect.value);
   const target = latest.project.targets[index];
   const roots = latest.view[index]?.roots ?? [];
   const fragment = document.createDocumentFragment();
+  const next = new Map();
+  const {scrollTop, scrollLeft} = preview;
   widestScript = 0;
   get('preview-count').textContent = roots.length + ' スクリプト';
   if (!roots.length) {
@@ -149,7 +201,10 @@ function updatePreview() {
     });
     card.append(jump);
     try {
-      const svg = drawScript(target, id);
+      const key = scriptKey(target, id);
+      const cached = rendered.get(id);
+      const svg = cached?.key === key ? cached.svg : drawScript(target, id);
+      next.set(id,{key,svg});
       const {width, height} = svg.viewBox.baseVal;
       svg.style.setProperty('--script-width', width + 'px');
       svg.style.setProperty('--script-height', height + 'px');
@@ -161,7 +216,7 @@ function updatePreview() {
     }
     fragment.append(card);
   }
-  const {scrollTop, scrollLeft} = preview;
+  rendered = next;
   preview.replaceChildren(fragment);
   updateZoom();
   preview.scrollTop = scrollTop;
@@ -172,6 +227,9 @@ function updateModel(resetTarget = false) {
   try {
     const selectedKey = resetTarget ? '' : targetSelect.options[targetSelect.selectedIndex]?.dataset.key;
     latest = {...compile(source.value), text: source.value};
+    if (source.value.trim()) displayFormat(latest.version);
+    errorIndex = undefined;
+    status.removeAttribute('title');
     const options = latest.project.targets.map((item, index) => {
       const option = element('option', '', item.isStage ? 'ステージ' : item.name);
       option.value = String(index);
@@ -187,6 +245,8 @@ function updateModel(resetTarget = false) {
     statusText('構文 OK', 'valid');
     get('export-sb3').disabled = false;
   } catch (error) {
+    errorIndex = error.index;
+    status.title = errorIndex === undefined ? '' : 'エラーの位置へ移動';
     preview.classList.add('preview-stale');
     statusText(error.message, 'error');
     get('export-sb3').disabled = true;
@@ -194,6 +254,8 @@ function updateModel(resetTarget = false) {
 }
 
 function sourceChanged() {
+  previousFormat = undefined;
+  errorIndex = undefined;
   highlightCode();
   clearTimeout(sourceTimer);
   statusText('構文を確認中', 'checking');
@@ -203,16 +265,19 @@ function sourceChanged() {
 
 function showText(text, title, filename, assetCount = null) {
   clearTimeout(sourceTimer);
-  loadedText = text;
+  previousFormat = undefined;
+  arrange.checked = !/\.sb3$/i.test(title);
+  displayFormat(/\.scratchscript$/i.test(title) ? 1 : 2);
   saveName = filename || 'scratch-project';
   source.value = text;
+  loadedText = source.value;
   source.setSelectionRange(0, 0);
   source.scrollTop = 0;
   source.scrollLeft = 0;
   preview.scrollTop = 0;
   preview.scrollLeft = 0;
   get('project-name').textContent = title;
-  get('file-hint').textContent = assetCount === null ? '.sb3 / .scratchscript をここにドロップ'
+  get('file-hint').textContent = assetCount === null ? '.sb3 / .ss2 / .scratchscript をドロップ'
     : assetCount + ' 件の素材を保持中';
   highlightCode();
   updateModel(true);
@@ -239,15 +304,15 @@ async function loadFile(file) {
     if (extension === 'sb3') {
       if (file.size > 256 * 1024 * 1024) throw new Error('読み込めるファイルは 256 MiB までです。');
       const {project, assets} = await readSb3(await file.arrayBuffer());
-      const text = decompile(project);
+      const text = toSS2(project);
       compile(text);
       importedAssets = assets;
       showText(text, file.name, name, assets.size);
-    } else if (['scratchscript', 'txt'].includes(extension)) {
+    } else if (['ss2','scratchscript', 'txt'].includes(extension)) {
       if (file.size > 16 * 1024 * 1024) throw new Error('読み込めるテキストは 16 MiB までです。');
       showText(await file.text(), file.name, name, importedAssets.size || null);
     } else {
-      throw new Error('.sb3、.scratchscript または .txt ファイルを選んでください。');
+      throw new Error('.sb3、.ss2、.scratchscript または .txt ファイルを選んでください。');
     }
   } catch (error) {
     notify(error.message, true);
@@ -274,7 +339,7 @@ async function reset(useExample) {
     if (!(await allowReplace())) return;
     importedAssets = new Map();
     notify('');
-    showText(useExample ? example : '', useExample ? 'サンプルスクリプト' : '新規プロジェクト', 'scratch-project');
+    showText(useExample ? example : '', useExample ? '星を描く.ss2' : '新規プロジェクト', 'scratch-project');
     source.focus();
   } finally {
     operation = false;
@@ -288,7 +353,7 @@ fileInput.addEventListener('change', () => {
   void loadFile(file);
 });
 window.addEventListener('paste', event => {
-  const file = [...(event.clipboardData?.files ?? [])].find(item => /\.(sb3|scratchscript)$/i.test(item.name));
+  const file = [...(event.clipboardData?.files ?? [])].find(item => /\.(sb3|ss2|scratchscript)$/i.test(item.name));
   if (!file) return;
   event.preventDefault();
   void loadFile(file);
@@ -308,7 +373,35 @@ for (const name of ['dragenter', 'dragover', 'dragleave', 'drop']) {
   });
 }
 source.addEventListener('input', sourceChanged);
+status.addEventListener('click', () => {
+  if (errorIndex !== undefined) jumpTo(errorIndex);
+});
+format.addEventListener('change', () => {
+  const nextVersion = Number(format.value);
+  clearTimeout(sourceTimer);
+  try {
+    const original = source.value;
+    const {project} = compile(original);
+    const converted = previousFormat?.version === nextVersion ? previousFormat.text :
+      (nextVersion === 2 ? toSS2(project) : decompile(project));
+    previousFormat = {version: currentVersion, text:original};
+    source.value = converted;
+    source.setSelectionRange(0,0);
+    source.scrollTop = 0;
+    source.scrollLeft = 0;
+    displayFormat(nextVersion);
+    highlightCode();
+    updateModel();
+    const count = text => [...text].length.toLocaleString('ja-JP');
+    notify('SS' + nextVersion + ' に変換しました。' + count(original) + ' 文字 → ' + count(converted) + ' 文字。変換後はコード内の行コメントが省略されます。');
+  } catch (error) {
+    displayFormat(currentVersion);
+    updateModel();
+    notify(error.message, true);
+  }
+});
 source.addEventListener('scroll', syncScroll);
+new ResizeObserver(syncScroll).observe(source);
 source.addEventListener('select', updateCursor);
 source.addEventListener('click', updateCursor);
 source.addEventListener('keyup', updateCursor);
@@ -357,12 +450,19 @@ get('copy-script').addEventListener('click', async () => {
   }
 });
 get('export-script').addEventListener('click', () => {
-  download(new Blob([source.value], {type: 'text/plain;charset=utf-8'}), saveName + '.scratchscript');
+  const suffix = currentVersion === 2 ? '.ss2' : '.scratchscript';
+  download(new Blob([source.value], {type: 'text/plain;charset=utf-8'}), saveName + suffix);
   loadedText = source.value;
 });
 get('export-sb3').addEventListener('click', () => {
   try {
-    const {project} = compile(source.value);
+    const result = compile(source.value);
+    const {project} = result;
+    if (arrange.checked) arrangeScripts(result, (target,id) => {
+      const cached = rendered.get(id);
+      const svg = cached && cached.key === scriptKey(target,id) ? cached.svg : drawScript(target,id);
+      return svg.viewBox.baseVal;
+    });
     const assets = new Map([...starterAssets(), ...importedAssets]);
     const knownFiles = new Set([...importedAssets.keys()]);
     for (const target of project.targets) {
@@ -376,19 +476,46 @@ get('export-sb3').addEventListener('click', () => {
     notify(error.message, true);
   }
 });
-get('open-docs').addEventListener('click', async () => {
-  guide.showModal();
+const guideVersion = get('guide-version');
+const search = get('guide-search');
+function searchGuide() {
   const content = get('docs-content');
-  if (content.dataset.loaded) return;
+  const query = search.value.trim().toLowerCase();
+  let matches = 0;
+  for (const node of content.querySelectorAll('p,li,pre,h2,h3')) {
+    node.hidden = !!query && !node.textContent.toLowerCase().includes(query);
+    if (!node.hidden) matches++;
+  }
+  for (const list of content.querySelectorAll('ul')) list.hidden = !list.querySelector('li:not([hidden])');
+  get('matches').textContent = query ? matches + ' 件' : '';
+  content.scrollTop = 0;
+}
+async function loadGuide() {
+  const content = get('docs-content');
+  const version = guideVersion.value;
+  const file = version === 'llm' ? './ss2-llm.md' : version === '2' ? './ss2-guide.md' : './language-guide.md';
+  get('guide-file').href = file;
+  get('docs-heading').textContent = version === 'llm' ? 'Scratch Script 2 LLM 短縮版' : 'Scratch Script ' + version + ' 言語ガイド';
+  search.value = '';
+  get('matches').textContent = '';
   content.textContent = '言語ガイドを読み込んでいます…';
   try {
-    const response = await fetch('./language-guide.md');
+    const response = await fetch(file);
     if (!response.ok) throw new Error();
-    renderGuide(content, await response.text());
-    content.dataset.loaded = 'true';
+    const text = await response.text();
+    if (version !== guideVersion.value) return;
+    renderGuide(content, text);
+    searchGuide();
   } catch {
-    content.textContent = '言語ガイドを表示できませんでした。ガイドの保存ボタンから開けます。';
+    if (version === guideVersion.value) content.textContent = '言語ガイドを表示できませんでした。ガイドの保存ボタンから開けます。';
   }
+}
+search.addEventListener('input', searchGuide);
+guideVersion.addEventListener('change', loadGuide);
+get('open-docs').addEventListener('click', () => {
+  guideVersion.value = String(currentVersion);
+  guide.showModal();
+  void loadGuide();
 });
 
-showText(example, 'サンプルスクリプト', 'scratch-project');
+showText(example, '星を描く.ss2', 'scratch-project');

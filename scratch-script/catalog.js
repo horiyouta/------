@@ -3118,8 +3118,8 @@ export default {
   "stack": [],
   "shape": "reporter",
   "category": "operators",
-  "template": "letter %STRING of %LETTER",
-  "ja": "%LETTER の %STRING 番目の文字"
+  "template": "letter %LETTER of %STRING",
+  "ja": "%STRING の %LETTER 番目の文字"
  },
  "operator_lt": {
   "slots": {

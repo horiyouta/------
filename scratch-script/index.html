@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="theme-color" content="#f7f7fc">
   <meta name="description" content="Scratch の .sb3 と LLM に渡せるテキストを、ブラウザー内で相互変換。">
-  <title>Scratch Script Studio</title>
+  <title>Scratch Script 2 | Studio</title>
   <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%237046df'/%3E%3Cpath d='M8 10h12m-12 6h16m-16 6h9' stroke='white' stroke-width='3' stroke-linecap='round'/%3E%3C/svg%3E">
   <link rel="stylesheet" href="./studio.css">
   <script type="module" src="./app.js"></script>
@@ -13,41 +13,36 @@
 <body class="min-h-screen">
   <header class="site-header">
     <div class="frame header-inner flex items-center justify-between gap-4">
-      <a class="wordmark flex items-center gap-3" href="./">
+      <div class="wordmark flex items-center gap-3">
         <span class="mark" aria-hidden="true"><i></i><i></i><i></i></span>
-        <span>Scratch Script <span class="wordmark-studio">Studio</span></span>
-      </a>
+        <span>Scratch Script <span class="wordmark-studio">2</span></span>
+      </div>
+      <div class="header-tools flex items-center gap-2">
+      <button id="example-project" class="button button-quiet" type="button">サンプル</button>
       <button id="open-docs" class="button button-quiet" type="button">
         <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 6c-3-2-6-2-9-1v14c3-1 6-1 9 1 3-2 6-2 9-1V5c-3-1-6-1-9 1Zm0 0v14"/></svg>
         <span>言語ガイド</span>
       </button>
+      </div>
     </div>
   </header>
 
   <main class="frame">
-    <section class="intro">
-      <div class="intro-inner">
-        <h1>Scratch を、<br class="mobile-break">テキストで編集。</h1>
-        <p>作品を LLM に渡せるコードに変換。書き換えたコードは Scratch に戻せます。</p>
-      </div>
-      <div class="intro-pictogram" aria-hidden="true">
-        <span class="motif-brackets">{ }</span><span class="motif-link"></span>
-        <span class="motif-blocks"><i></i><i></i><i></i></span>
-      </div>
-    </section>
-
     <section id="drop-zone" class="project-bar flex items-center gap-3" aria-label="プロジェクトの読み込みと保存">
       <button id="open-file" class="button button-outline" type="button">
         <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 16V4m-4 4 4-4 4 4M4 15v4a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1v-4"/></svg>
         ファイルを開く
       </button>
-      <input id="file-input" type="file" accept=".sb3,.scratchscript,.txt" hidden>
+      <input id="file-input" type="file" accept=".sb3,.ss2,.scratchscript,.txt" hidden>
       <div class="project-info">
-        <strong id="project-name">サンプルスクリプト</strong>
-        <span id="file-hint">.sb3 / .scratchscript をここにドロップ</span>
+        <h1 id="project-name">サンプルスクリプト</h1>
+        <span id="file-hint">.sb3 / .ss2 / .scratchscript をドロップ</span>
       </div>
       <div class="project-actions flex flex-wrap items-center gap-2">
         <button id="new-project" class="button button-quiet" type="button">新規</button>
+        <label class="layout-option" title="保存時に各スクリプトの大きさを測り、座標を振り直します">
+          <input id="arrange" type="checkbox" checked> 保存時に自動整列
+        </label>
         <button id="export-sb3" class="button button-primary" type="button">
           <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v12m-4-4 4 4 4-4M4 16v3a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1v-3"/></svg>
           .sb3 を保存
@@ -62,7 +57,11 @@
         <div class="panel-header flex items-center justify-between gap-3">
           <h2 id="editor-heading" class="flex items-center gap-2">
             <span class="panel-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m8 6-6 6 6 6m8-12 6 6-6 6m-3-14-2 16"/></svg></span>
-            スクリプト
+            <span class="sr-only">スクリプト</span>
+            <label class="target-control format">
+              <span class="sr-only">言語を変換</span>
+              <select id="format"><option value="2">Scratch Script 2</option><option value="1">Scratch Script 1</option></select>
+            </label>
           </h2>
           <div class="editor-actions flex items-center gap-1">
             <button id="copy-script" class="button button-small" type="button" title="コードをコピー" aria-label="コードをコピー">
@@ -71,7 +70,7 @@
             </button>
             <button id="export-script" class="button button-small" type="button" title="コードをテキストとして保存" aria-label="コードをテキストとして保存">
               <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v12m-4-4 4 4 4-4M4 16v3a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1v-3"/></svg>
-              <span>テキスト保存</span>
+              <span id="save-label">.ss2 を保存</span>
             </button>
           </div>
         </div>
@@ -83,7 +82,8 @@
           </div>
         </div>
         <div class="panel-footer flex items-center justify-between gap-3">
-          <div id="editor-status" class="editor-status" aria-live="polite"><i></i><span>準備中</span></div>
+          <button id="editor-status" class="editor-status" type="button" aria-live="polite"><i></i><span>準備中</span></button>
+          <span id="char-count"></span>
           <span id="cursor" class="cursor">1 行 1 列</span>
         </div>
       </section>
@@ -121,17 +121,22 @@
 
     <footer class="site-footer flex items-center justify-between gap-3">
       <span><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="10" width="14" height="11" rx="2"/><path d="M8 10V7a4 4 0 0 1 8 0v3m-4 4v3"/></svg>ファイルはこのブラウザー内で処理されます。</span>
-      <button id="example-project" class="text-button" type="button">サンプルを開く</button>
+      <span id="hint">言語を切り替えると、コードを相互変換できます。</span>
     </footer>
   </main>
 
   <dialog id="docs" aria-labelledby="docs-heading">
     <div class="dialog-header flex items-center justify-between gap-3">
-      <h2 id="docs-heading">Scratch Script 言語ガイド</h2>
+      <h2 id="docs-heading">Scratch Script 2 言語ガイド</h2>
       <div class="flex items-center gap-2">
-        <a href="./language-guide.md" class="button button-outline" download>ガイドを保存</a>
+        <a id="guide-file" href="./ss2-guide.md" class="button button-outline" download>ガイドを保存</a>
         <form method="dialog"><button class="button button-small" aria-label="ガイドを閉じる">閉じる</button></form>
       </div>
+    </div>
+    <div class="guide-tools flex items-center gap-2">
+      <select id="guide-version" aria-label="ガイドの種類"><option value="2">SS2 詳細版</option><option value="llm">SS2 LLM 短縮版</option><option value="1">SS1</option></select>
+      <input type="search" id="guide-search" placeholder="命令名やキーワードを検索" aria-label="ガイド内を検索">
+      <span id="matches" aria-live="polite"></span>
     </div>
     <article id="docs-content" class="docs-content"></article>
   </dialog>

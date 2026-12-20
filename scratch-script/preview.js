@@ -19,6 +19,13 @@ function labelText(value) {
 }
 
 const dropdown = value => new Input('dropdown', labelText(optionLabels.get(value) ?? value));
+const penLabels = {
+  pen_setPenSizeTo: 'ペンの太さを %SIZE にする',
+  pen_changePenSizeBy: 'ペンの太さを %SIZE ずつ変える',
+  pen_setPenColorToColor: 'ペンの色を %COLOR にする',
+  pen_setPenColorParamTo: 'ペンの %COLOR_PARAM を %VALUE にする',
+  pen_changePenColorParamBy: 'ペンの %COLOR_PARAM を %VALUE ずつ変える'
+};
 const caption = value => new Label(labelText(value));
 
 function literal(value) {
@@ -93,7 +100,7 @@ export function drawScript(target, root, language = 'ja') {
           [caption(names[current] ?? '引数')])];
       });
     }
-    const template = (language === 'ja' ? info.ja : undefined) ?? info.template;
+    const template = (language === 'ja' ? info.ja ?? penLabels[block.opcode] : undefined) ?? info.template;
     let shape = info.shape ?? 'stack';
     let children;
     if (block.opcode === 'procedures_definition') {

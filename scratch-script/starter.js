@@ -26,13 +26,29 @@ export function starterAssets() {
   return new Map([...svgAssets].map(([id, svg]) => [id + '.svg', encoder.encode(svg)]));
 }
 
-export const example = '# 旗を押すと、少しずつ進みながら回転します。\n' +
-  'script {\n' +
-  '  event_whenflagclicked()\n' +
-  '  motion_gotoxy(X=0, Y=0)\n' +
-  '  control_repeat(TIMES=12) {\n' +
-  '    motion_movesteps(STEPS=10)\n' +
-  '    motion_turnright(DEGREES=30)\n' +
-  '  }\n' +
-  '  looks_sayforsecs(MESSAGE="できた！", SECS=2)\n' +
-  '}\n';
+export const example = [
+  'ss2',
+  '# 星を描く',
+  'script {',
+  '  flag()',
+  '  erase()',
+  '  go(-90, 30)',
+  '  point(90)',
+  '  color("#7651ee")',
+  '  width(4)',
+  '  down()',
+  '  repeat(5) {',
+  '    move(180)',
+  '    right(144)',
+  '    wait(0.2)',
+  '  }',
+  '  up()',
+  '  sayFor("できた！", 2)',
+  '}',
+  '',
+  'script {',
+  '  onKey("space")',
+  '  erase()',
+  '}',
+  ''
+].join('\n');
