@@ -8,9 +8,10 @@
   <title>Scratch Script 2 | Studio</title>
   <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%237046df'/%3E%3Cpath d='M8 10h12m-12 6h16m-16 6h9' stroke='white' stroke-width='3' stroke-linecap='round'/%3E%3C/svg%3E">
   <link rel="stylesheet" href="./studio.css">
+  <link rel="stylesheet" href="./collage.css">
   <script type="module" src="./app.js"></script>
 </head>
-<body class="min-h-screen">
+<body class="min-h-screen" data-page="ideas">
   <header class="site-header">
     <div class="frame header-inner flex items-center justify-between gap-4">
       <div class="wordmark flex items-center gap-3">
@@ -18,16 +19,88 @@
         <span>Scratch Script <span class="wordmark-studio">2</span></span>
       </div>
       <div class="header-tools flex items-center gap-2">
-      <button id="example-project" class="button button-quiet" type="button">サンプル</button>
+      <button id="board-link" class="button button-quiet" type="button" title="アイデアコラージュ" hidden>
+        <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/></svg>
+        <span>アイデアコラージュ</span>
+      </button>
+      <button id="example-project" class="button button-quiet" type="button">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m12 3 9 5-9 5-9-5 9-5Zm-9 9 9 5 9-5m-18 4 9 5 9-5"/></svg>
+        サンプル
+      </button>
       <button id="open-docs" class="button button-quiet" type="button">
         <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 6c-3-2-6-2-9-1v14c3-1 6-1 9 1 3-2 6-2 9-1V5c-3-1-6-1-9 1Zm0 0v14"/></svg>
         <span>言語ガイド</span>
       </button>
+      <div id="start-actions" class="flex items-center gap-2">
+        <button id="start-open" type="button" class="button button-outline">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 18V6a2 2 0 0 1 2-2h5l2 3h7a2 2 0 0 1 2 2v2M3 19l3-8h16l-3 9H4z"/></svg>ファイルを開く
+        </button>
+        <button id="start-new" type="button" class="button button-primary">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v16M4 12h16"/></svg>新規作成
+        </button>
+        <button id="resume" type="button" class="button button-primary" hidden>編集に戻る
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12h16m-7-7 7 7-7 7"/></svg>
+        </button>
+      </div>
       </div>
     </div>
   </header>
 
-  <main class="frame">
+  <div id="notice" class="notice frame" role="status" hidden></div>
+  <main id="ideas" aria-labelledby="ideas-title">
+    <div class="cork">
+      <div class="board-content">
+        <div class="board-heading">
+          <svg class="rays" viewBox="0 0 56 60" aria-hidden="true"><path d="M42 18 34 3M30 31 5 22M33 46 15 53"/></svg>
+          <h1 id="ideas-title" tabindex="-1">
+            <svg class="bulb" viewBox="0 0 55 60" aria-hidden="true">
+              <g stroke="#352837" stroke-width="3" stroke-linecap="round" stroke-linejoin="round">
+                <path fill="#ffda50" d="M22 44C22 36 12 34 12 24a15 15 0 0 1 30 0c0 11-9 12-9 20z"/>
+                <path fill="none" d="m22 49 11-1m-9 6 7-1m-4-13V30l-5-4m5 4 5-5M8 11 4 7m22-4V0m19 10 4-5M5 25l-4 1m48-3 5-1M10 40l-4 4m39-5 4 4"/>
+                <path stroke="white" fill="none" d="M18 23q1-6 6-8"/>
+              </g>
+            </svg>
+            <span>アイデアコラージュ</span>
+          </h1>
+          <svg class="rays" viewBox="0 0 56 60" aria-hidden="true"><path d="M42 18 34 3M30 31 5 22M33 46 15 53"/></svg>
+        </div>
+        <section id="idea-cards" aria-label="Scratch Script 紹介シリーズ"></section>
+        <nav class="board-controls" aria-label="動画の並び順とページ">
+          <button type="button" id="shuffle" class="button">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 6h2c6 0 8 12 14 12h2m-3-3 3 3-3 3M3 18h2q2 0 5-4m4-4q3-4 5-4h2m-3 3 3-3-3-3"/></svg>
+            シャッフル
+          </button>
+          <div id="pages" hidden>
+            <button id="prev-page" type="button" class="button" aria-label="前のページ">‹</button>
+            <span id="page-number"></span>
+            <button id="next-page" type="button" class="button" aria-label="次のページ">›</button>
+          </div>
+          <span class="sr-only" id="board-status" role="status"></span>
+        </nav>
+      </div>
+      <div class="drop-message">ここにファイルをドロップ</div>
+    </div>
+  </main>
+  <dialog id="player" aria-labelledby="movie-title">
+    <div class="dialog-header flex items-center justify-between gap-3">
+      <h2 id="movie-title"></h2>
+      <form method="dialog"><button class="button button-small" type="submit" aria-label="動画を閉じる" autofocus>✕</button></form>
+    </div>
+    <div id="movie"></div>
+    <div class="movie-controls" role="group" aria-label="動画の再生操作">
+      <button type="button" id="movie-toggle" aria-label="再生" disabled>
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path id="toggle-icon" d="M6 3v18l15-9z"/></svg>
+      </button>
+      <button type="button" id="movie-stop" aria-label="停止して先頭に戻る" title="停止して先頭に戻る" disabled>
+        <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="5" width="14" height="14" rx="2"/></svg>
+      </button>
+      <input type="range" id="movie-seek" min="0" max="0" step="0.1" value="0" aria-label="再生位置" disabled>
+      <span id="movie-time">0:00 / 0:00</span>
+    </div>
+    <p id="movie-message" role="status" hidden></p>
+    <a id="youtube" class="button" target="_blank" rel="noopener">YouTube で見る ↗</a>
+  </dialog>
+  <main id="studio" class="frame" hidden>
     <section id="drop-zone" class="project-bar flex items-center gap-3" aria-label="プロジェクトの読み込みと保存">
       <button id="open-file" class="button button-outline" type="button">
         <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 16V4m-4 4 4-4 4 4M4 15v4a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1v-4"/></svg>
@@ -35,7 +108,7 @@
       </button>
       <input id="file-input" type="file" accept=".sb3,.ss2,.scratchscript,.txt" hidden>
       <div class="project-info">
-        <h1 id="project-name">サンプルスクリプト</h1>
+        <h1 id="project-name">新規プロジェクト</h1>
         <span id="file-hint">.sb3 / .ss2 / .scratchscript をドロップ</span>
       </div>
       <div class="project-actions flex flex-wrap items-center gap-2">
@@ -49,8 +122,6 @@
         </button>
       </div>
     </section>
-
-    <div id="notice" class="notice" role="status" hidden></div>
 
     <div class="workspace grid">
       <section class="panel editor-panel" aria-labelledby="editor-heading">

@@ -5,6 +5,7 @@ import {drawScript} from './preview.js';
 import {example, starterAssets} from './starter.js';
 import {readSb3, writeSb3} from './zip.js';
 import {renderGuide} from './guide-view.js';
+import './collage.js';
 
 const get = id => document.getElementById(id);
 const source = get('source');
@@ -263,7 +264,20 @@ function sourceChanged() {
   sourceTimer = setTimeout(updateModel, 150);
 }
 
+function showBoard(onBoard) {
+  get('studio').hidden = onBoard;
+  get('ideas').hidden = !onBoard;
+  get('board-link').hidden = onBoard;
+  get('start-actions').hidden = !onBoard;
+  get('resume').hidden = !onBoard;
+  document.body.dataset.page = onBoard ? 'ideas' : 'studio';
+  notify('');
+  window.scrollTo(0, 0);
+  if (onBoard) get('ideas-title').focus({preventScroll:true});
+}
+
 function showText(text, title, filename, assetCount = null) {
+  showBoard(false);
   clearTimeout(sourceTimer);
   previousFormat = undefined;
   arrange.checked = !/\.sb3$/i.test(title);
@@ -346,6 +360,13 @@ async function reset(useExample) {
   }
 }
 
+get('board-link').addEventListener('click', () => showBoard(true));
+get('start-open').addEventListener('click', () => fileInput.click());
+get('start-new').addEventListener('click', () => void reset(false));
+get('resume').addEventListener('click', () => {
+  showBoard(false);
+  source.focus({preventScroll:true});
+});
 get('open-file').addEventListener('click', () => fileInput.click());
 fileInput.addEventListener('change', () => {
   const file = fileInput.files[0];
@@ -518,4 +539,3 @@ get('open-docs').addEventListener('click', () => {
   void loadGuide();
 });
 
-showText(example, '星を描く.ss2', 'scratch-project');
